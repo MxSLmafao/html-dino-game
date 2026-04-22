@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chrome Dino Clone - Project Bolan</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #F7F7F7;
+            font-family: 'Courier New', monospace;
+            transition: background-color 0.5s ease;
+            overflow: hidden;
+        }
+
+        body.night-mode {
+            background-color: #202124;
+        }
+
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 300px;
+        }
+
+        canvas {
+            display: block;
+            border-bottom: 2px solid #535353;
+        }
+
+        body.night-mode canvas {
+            border-bottom-color: #ACACAC;
+        }
+
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .no-internet {
+            font-size: 24px;
+            color: #535353;
+            text-align: center;
+            line-height: 1.5;
+        }
+
+        body.night-mode .no-internet {
+            color: #ACACAC;
+        }
+
+        .game-over {
+            display: none;
+            font-size: 28px;
+            color: #535353;
+            text-align: center;
+        }
+
+        body.night-mode .game-over {
+            color: #ACACAC;
+        }
+
+        .restart-icon {
+            font-size: 36px;
+            margin-top: 10px;
+            cursor: pointer;
+            pointer-events: auto;
+        }
+
+        .score-display {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 18px;
+            color: #535353;
+        }
+
+        body.night-mode .score-display {
+            color: #ACACAC;
+        }
+
+        .high-score {
+            position: absolute;
+            top: 10px;
+            right: 150px;
+            font-size: 18px;
+            color: #535353;
+        }
+
+        body.night-mode .high-score {
+            color: #ACACAC;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas" width="800" height="300"></canvas>
+        <div class="high-score" id="highScore">HI 00000</div>
+        <div class="score-display" id="scoreDisplay">00000</div>
+        <div class="ui-overlay">
+            <div class="no-internet" id="noInternet">
+                NO INTERNET<br>
+                <span style="font-size: 16px;">Press SPACE to start</span>
+            </div>
+            <div class="game-over" id="gameOver">
+                G A M E O V E R
+                <div class="restart-icon" id="restartIcon">↻</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================
+        // SPRITE DATA - Pixel art definitions
+        // ============================================
+        const SPRITES = {
+            dino: [
+                "  XXXXXXXX  ",
+                "  XXXXXXXXXX",
+                "  XXXXXXXXXX",
+                "  XXXXXXXXXX",
+                "  XXXXXXXXXX",
+                "  XXXXXXXXXX",
+                "  XXXXXXXXXX   XX",
+                "  XXXXXXXXXX  XXX",
+                "XXXXXXXXXXXX  XXX",
+                "XXXXXXXXXXXX  XXX",
+                "XXXXXXXXXXXX  XXX",
+                "  XXXXXXXX    XX",
+                "  XXXX  XX    XX",
+                "  XXX    XX  XX ",
+                "  XX      XXXX  ",
+                "  XX       XX   ",
+                " XXXX     XXX   ",
+                " XXXX     XXX   ",
+                "  XX       XX   ",
+                "  XX       XX   "
+            ],
+            dinoDuck: [
+                "            ",
+                "            ",
+                "            ",
+                "            ",
+                "            ",
+                "            ",
+                "  XXXXXXXX  ",
+                "  XXXXXXXXXX",
+                "  XXXXXXXXXX",
+                "  XXXXXXXXXX   XX",
+                "  XXXXXXXXXX  XXX",
+                "XXXXXXXXXXXX  XXX",
+                "XXXXXXXXXXXX  XXX",
+                "XXXXXXXXXXXX  XXX",
+                "  XXXXXXXX    XX",
+                "  XXXX  XX    XX",
+                "  XXX    XX  XX ",
+                "  XX      XXXX  ",
+                "  XX       XX   ",
+                " XXXX     XXX   "
+            ],
+            dinoDead: [
+                "  XXXXXXXX  ",
+                "  XXXXXXXXXX",
+                "  XXXXXXXXXX",
+                "  XXXXXXXXXX",
+                "  XXXXXXXXXX",
+                "  XXXXXXXXXX   XX",
+                "  XXXXXXXXXX  XXX",
+                "XXXXXXXXXXXX  XXX",
+                "XXXXXXXXXXXX  XXX",
+                "XXXXXXXXXXXX  XXX",
+                "  XXXXXXXX    XX",
+                "  XXXX  XX    XX",
+                "  XXX    XX  XX ",
+                "  XX      XXXX  ",
+                "  XX   O  XX   ",
+                " XXXX     XXX   ",
+                " XXXX     XXX   ",
+                "  XX       XX   ",
+                "  XX       XX   ",
+                "            "
+            ],
+            cactusSmall: [
+                " XX ",
+                " XXX",
+                " XXX",
+                " XXX",
+                " XXX",
+                " XXX",
+                " XXX",
+                " XXX",
+                " XXX",
+                " XXX",
+                " XXX",
+                " XXX",
+                " XXX",
+                " XXX",
+                " XXX"
+            ],
+            cactusLarge: [
+                "  XX  ",
+                "  XXX ",
+                " XXXX ",
+                " XXXX ",
+                " XXXX ",
+                " XXXX ",
+                " XXXX ",
+                " XXXX ",
+                " XXXX ",
+                " XXXX ",
+                " XXXX ",
+                " XXXX ",
+                " XXXX ",
+                " XXXX ",
+                " XXXX "
+            ],
+            ptero1: [
+                "        XX  ",
+                "       XXX  ",
+                "      XXXX  ",
+                "     XXXXX  ",
+                "    XXXXXX  ",
+                "   XXXXXX   ",
+                "  XXXXXX    ",
+                " XXXXXX     ",
+                "XXXXXX      ",
+                " XXXX       ",
+                "  XX    X   ",
+                "        XX  ",
+                "       XX   ",
+                "      XX    ",
+                "     XX     "
+            ],
+            ptero2: [
+                "        XX  ",
+                "       XXX  ",
+                "      XXXX  ",
+                "     XXXXX  ",
+                "    XXXXXX  ",
+                "   XXXXXX   ",
+                "  XXXXXX    ",
+                " XXXXXX     ",
+                "XXXXXX      ",
+                " XXXX       ",
+                "  XX    X   ",
+                "         X  ",
+                "        XX  ",
+                "       XX   ",
+                "      XX    "
+            ],
+            cloud: [
+                "      XXXXXX    ",
+                "   XXXXXXXXXX   ",
+                "  XXXXXXXXXXXX  ",
+                " XXXXXXXXXXXXXX ",
+                "XXXXXXXXXXXXXXXX"
+            ]
+        };
+
+        // ============================================
+        // GAME CONSTANTS
+        // ============================================
+        const CONSTANTS = {
+            GRAVITY: 0.6,
+            JUMP_VELOCITY: -10,
+            BASE_SPEED: 6,
+            MAX_SPEED: 13,
+            SPEED_INCREMENT: 0.001,
+            SCORE_INTERVAL: 100,
+            DAY_NIGHT_INTERVAL: 700,
+            PTYRO_UNLOCK_SCORE: 450,
+            GROUND_Y: 250,
+            DINO_X: 50,
+            HITBOX_PADDING: 4
+        };
+
+        // ============================================
+        // AUDIO SYSTEM
+        // ============================================
+        const AudioSystem = {
+            context: null,
+            
+            init() {
+                this.context = new (window.AudioContext || window.webkitAudioContext)();
+            },
+            
+            playBeep(frequency = 800, duration = 0.1, type = 'square') {
+                if (!this.context) return;
+                const oscillator = this.context.createOscillator();
+                const gainNode = this.context.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(this.context.destination);
+                
+                oscillator.frequency.value = frequency;
+                oscillator.type = type;
+                
+                gainNode.gain.setValueAtTime(0.1, this.context.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, this.context.currentTime + duration);
+                
+                oscillator.start(this.context.currentTime);
+                oscillator.stop(this.context.currentTime + duration);
+            },
+            
+            playMilestone() {
+                this.playBeep(1000, 0.15);
+                setTimeout(() => this.playBeep(1500, 0.15), 100);
+            }
+        };
+
+        // ============================================
+        // SPRITE RENDERER
+        // ============================================
+        class SpriteRenderer {
+            constructor(ctx, pixelSize = 2) {
+                this.ctx = ctx;
+                this.pixelSize = pixelSize;
+            }
+
+            draw(spriteData, x, y, color = '#535353') {
+                this.ctx.fillStyle = color;
+                for (let row = 0; row < spriteData.length; row++) {
+                    for (let col = 0; col < spriteData[row].length; col++) {
+                        if (spriteData[row][col] === 'X') {
+                            this.ctx.fillRect(
+                                x + col * this.pixelSize,
+                                y + row * this.pixelSize,
+                                this.pixelSize,
+                                this.pixelSize
+                            );
+                        }
+                    }
+                }
+            }
+
+            getWidth(spriteData) {
+                let maxWidth = 0;
+                for (const row of spriteData) {
+                    maxWidth = Math.max(maxWidth, row.length);
+                }
+                return maxWidth * this.pixelSize;
+            }
+
+            getHeight(spriteData) {
+                return spriteData.length * this.pixelSize;
+            }
+        }
+
+        // ============================================
+        // DINO CLASS
+        // ============================================
+        class Dino {
+            constructor(renderer) {
+                this.renderer = renderer;
+                this.x = CONSTANTS.DINO_X;
+                this.y = CONSTANTS.GROUND_Y;
+                this.velocity = 0;
+                this.isJumping = false;
+                this.isDucking = false;
+                this.isDead = false;
+                this.runFrame = 0;
+                this.frameTimer = 0;
+                this.jumpVelocity = CONSTANTS.JUMP_VELOCITY;
+            }
+
+            update() {
+                if (this.isJumping) {
+                    this.velocity += CONSTANTS.GRAVITY;
+                    this.y += this.velocity;
+
+                    if (this.y >= CONSTANTS.GROUND_Y) {
+                        this.y = CONSTANTS.GROUND_Y;
+                        this.velocity = 0;
+                        this.isJumping = false;
+                    }
+                }
+
+                this.frameTimer++;
+                if (this.frameTimer > 5) {
+                    this.frameTimer = 0;
+                    this.runFrame = (this.runFrame + 1) % 2;
+                }
+            }
+
+            jump() {
+                if (!this.isJumping && !this.isDead) {
+                    this.velocity = this.jumpVelocity;
+                    this.isJumping = true;
+                    this.isDucking = false;
+                }
+            }
+
+            duck(isDucking) {
+                if (!this.isJumping && !this.isDead) {
+                    this.isDucking = isDucking;
+                }
+            }
+
+            getSprite() {
+                if (this.isDead) return SPRITES.dinoDead;
+                if (this.isDucking) return SPRITES.dinoDuck;
+                return SPRITES.dino;
+            }
+
+            getHitbox() {
+                const sprite = this.getSprite();
+                const width = this.renderer.getWidth(sprite);
+                const height = this.renderer.getHeight(sprite);
+                
+                return {
+                    x: this.x + CONSTANTS.HITBOX_PADDING,
+                    y: this.y + CONSTANTS.HITBOX_PADDING,
+                    width: width - CONSTANTS.HITBOX_PADDING * 2,
+                    height: height - CONSTANTS.HITBOX_PADDING * 2
+                };
+            }
+
+            draw(color) {
+                this.renderer.draw(this.getSprite(), this.x, this.y, color);
+            }
+
+            reset() {
+                this.y = CONSTANTS.GROUND_Y;
+                this.velocity = 0;
+                this.isJumping = false;
+                this.isDucking = false;
+                this.isDead = false;
+            }
+
+            setJumpVelocity(val) {
+                this.jumpVelocity = val;
+            }
+        }
+
+        // ============================================
+        // OBSTACLE CLASSES
+        // ============================================
+        class Cactus {
+            constructor(renderer, type, x) {
+                this.renderer = renderer;
+                this.type = type;
+                this.x = x;
+                this.y = CONSTANTS.GROUND_Y - 10;
+                
+                if (type === 'large') {
+                    this.sprite = SPRITES.cactusLarge;
+                } else {
+                    this.sprite = SPRITES.cactusSmall;
+                }
+            }
+
+            update(speed) {
+                this.x -= speed;
+            }
+
+            getHitbox() {
+                const width = this.renderer.getWidth(this.sprite);
+                const height = this.renderer.getHeight(this.sprite);
+                
+                return {
+                    x: this.x + CONSTANTS.HITBOX_PADDING,
+                    y: this.y + CONSTANTS.HITBOX_PADDING,
+                    width: width - CONSTANTS.HITBOX_PADDING * 2,
+                    height: height - CONSTANTS.HITBOX_PADDING * 2
+                };
+            }
+
+            draw(color) {
+                this.renderer.draw(this.sprite, this.x, this.y, color);
+            }
+
+            isOffScreen() {
+                return this.x < -50;
+            }
+        }
+
+        class Pterodactyl {
+            constructor(renderer, x, heightLevel) {
+                this.renderer = renderer;
+                this.x = x;
+                this.heightLevel = heightLevel;
+                
+                // Height levels: 0 = low, 1 = mid, 2 = high
+                const heights = [CONSTANTS.GROUND_Y - 50, CONSTANTS.GROUND_Y - 80, CONSTANTS.GROUND_Y - 110];
+                this.y = heights[heightLevel] || heights[1];
+                
+                this.frame = 0;
+                this.frameTimer = 0;
+            }
+
+            update(speed) {
+                this.x -= speed * 1.2;
+                
+                this.frameTimer++;
+                if (this.frameTimer > 8) {
+                    this.frameTimer = 0;
+                    this.frame = (this.frame + 1) % 2;
+                }
+            }
+
+            getSprite() {
+                return this.frame === 0 ? SPRITES.ptero1 : SPRITES.ptero2;
+            }
+
+            getHitbox() {
+                const sprite = this.getSprite();
+                const width = this.renderer.getWidth(sprite);
+                const height = this.renderer.getHeight(sprite);
+                
+                return {
+                    x: this.x + CONSTANTS.HITBOX_PADDING,
+                    y: this.y + CONSTANTS.HITBOX_PADDING,
+                    width: width - CONSTANTS.HITBOX_PADDING * 2,
+                    height: height - CONSTANTS.HITBOX_PADDING * 2
+                };
+            }
+
+            draw(color) {
+                this.renderer.draw(this.getSprite(), this.x, this.y, color);
+            }
+
+            isOffScreen() {
+                return this.x < -100;
+            }
+        }
+
+        // ============================================
+        // CLOUD CLASS
+        // ============================================
+        class Cloud {
+            constructor(renderer, x) {
+                this.renderer = renderer;
+                this.x = x;
+                this.y = Math.random() * 100 + 30;
+                this.speed = 1 + Math.random() * 0.5;
+            }
+
+            update() {
+                this.x -= this.speed;
+            }
+
+            draw(color) {
+                this.renderer.draw(SPRITES.cloud, this.x, this.y, color);
+            }
+
+            isOffScreen() {
+                return this.x < -150;
+            }
+        }
+
+        // ============================================
+        // MAIN GAME RUNNER
+        // ============================================
+        class Runner {
+            static instance_ = null;
+
+            constructor() {
+                Runner.instance_ = this;
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.renderer = new SpriteRenderer(this.ctx);
+                
+                this.tRex = new Dino(this.renderer);
+                this.obstacles = [];
+                this.clouds = [];
+                
+                this.score = 0;
+                this.highScore = parseInt(localStorage.getItem('dinoHighScore')) || 0;
+                this.gameSpeed = CONSTANTS.BASE_SPEED;
+                this.isPlaying = false;
+                this.isGameOver = false;
+                this.isNightMode = false;
+                this.lastMilestoneScore = 0;
+                this.obstacleTimer = 0;
+                this.minObstacleGap = 60;
+                
+                this.scoreElement = document.getElementById('scoreDisplay');
+                this.highScoreElement = document.getElementById('highScore');
+                this.noInternetElement = document.getElementById('noInternet');
+                this.gameOverElement = document.getElementById('gameOver');
+                this.restartIcon = document.getElementById('restartIcon');
+                
+                this.init();
+            }
+
+            init() {
+                this.updateHighScoreDisplay();
+                this.setupInputHandlers();
+                this.setupRestartHandler();
+                this.spawnInitialClouds();
+                this.render();
+            }
+
+            setupInputHandlers() {
+                document.addEventListener('keydown', (e) => {
+                    if (e.code === 'Space' || e.code === 'ArrowUp') {
+                        e.preventDefault();
+                        if (!this.isPlaying && !this.isGameOver) {
+                            this.startGame();
+                        } else if (this.isGameOver) {
+                            this.restart();
+                        } else {
+                            this.tRex.jump();
+                        }
+                    }
+                    
+                    if (e.code === 'ArrowDown') {
+                        e.preventDefault();
+                        if (this.isPlaying && !this.isGameOver) {
+                            this.tRex.duck(true);
+                        }
+                    }
+                });
+
+                document.addEventListener('keyup', (e) => {
+                    if (e.code === 'ArrowDown') {
+                        this.tRex.duck(false);
+                    }
+                });
+            }
+
+            setupRestartHandler() {
+                this.restartIcon.addEventListener('click', () => {
+                    this.restart();
+                });
+            }
+
+            spawnInitialClouds() {
+                for (let i = 0; i < 3; i++) {
+                    this.clouds.push(new Cloud(this.renderer, Math.random() * 800));
+                }
+            }
+
+            startGame() {
+                this.isPlaying = true;
+                this.noInternetElement.style.display = 'none';
+                AudioSystem.init();
+                this.gameLoop();
+            }
+
+            restart() {
+                this.isGameOver = false;
+                this.isPlaying = true;
+                this.score = 0;
+                this.gameSpeed = CONSTANTS.BASE_SPEED;
+                this.obstacles = [];
+                this.clouds = [];
+                this.tRex.reset();
+                this.spawnInitialClouds();
+                this.gameOverElement.style.display = 'none';
+                this.updateDayNightMode();
+                this.gameLoop();
+            }
+
+            gameOver() {
+                this.isGameOver = true;
+                this.isPlaying = false;
+                this.tRex.isDead = true;
+                this.gameOverElement.style.display = 'block';
+                
+                if (this.score > this.highScore) {
+                    this.highScore = Math.floor(this.score);
+                    localStorage.setItem('dinoHighScore', this.highScore);
+                    this.updateHighScoreDisplay();
+                }
+            }
+
+            setSpeed(val) {
+                this.gameSpeed = val;
+            }
+
+            spawnObstacle() {
+                const x = this.canvas.width + Math.random() * 200;
+                
+                // Check if we can spawn (minimum gap)
+                const lastObstacle = this.obstacles[this.obstacles.length - 1];
+                if (lastObstacle && (x - lastObstacle.x < this.minObstacleGap)) {
+                    return;
+                }
+
+                // Decide obstacle type
+                const canSpawnPtero = this.score >= CONSTANTS.PTYRO_UNLOCK_SCORE;
+                const spawnPtero = canSpawnPtero && Math.random() < 0.3;
+
+                if (spawnPtero) {
+                    const heightLevel = Math.floor(Math.random() * 3);
+                    this.obstacles.push(new Pterodactyl(this.renderer, x, heightLevel));
+                } else {
+                    const type = Math.random() < 0.4 ? 'large' : 'small';
+                    this.obstacles.push(new Cactus(this.renderer, type, x));
+                }
+            }
+
+            spawnCloud() {
+                if (Math.random() < 0.01 && this.clouds.length < 5) {
+                    this.clouds.push(new Cloud(this.renderer, this.canvas.width));
+                }
+            }
+
+            checkCollision(dinoHitbox, obstacleHitbox) {
+                return dinoHitbox.x < obstacleHitbox.x + obstacleHitbox.width &&
+                       dinoHitbox.x + dinoHitbox.width > obstacleHitbox.x &&
+                       dinoHitbox.y < obstacleHitbox.y + obstacleHitbox.height &&
+                       dinoHitbox.y + dinoHitbox.height > obstacleHitbox.y;
+            }
+
+            updateDayNightMode() {
+                const shouldBeNight = Math.floor(this.score / CONSTANTS.DAY_NIGHT_INTERVAL) % 2 === 1;
+                
+                if (shouldBeNight !== this.isNightMode) {
+                    this.isNightMode = shouldBeNight;
+                    document.body.classList.toggle('night-mode', this.isNightMode);
+                }
+            }
+
+            checkMilestones() {
+                const currentMilestone = Math.floor(this.score / 100) * 100;
+                if (currentMilestone > this.lastMilestoneScore && currentMilestone > 0) {
+                    AudioSystem.playMilestone();
+                    this.lastMilestoneScore = currentMilestone;
+                }
+            }
+
+            update() {
+                // Update score
+                this.score += 0.1;
+                this.scoreElement.textContent = String(Math.floor(this.score)).padStart(5, '0');
+                
+                // Increase speed
+                if (this.gameSpeed < CONSTANTS.MAX_SPEED) {
+                    this.gameSpeed += CONSTANTS.SPEED_INCREMENT;
+                }
+
+                // Update day/night mode
+                this.updateDayNightMode();
+                
+                // Check milestones
+                this.checkMilestones();
+
+                // Update dino
+                this.tRex.update();
+
+                // Spawn and update obstacles
+                this.obstacleTimer++;
+                if (this.obstacleTimer > 60 + Math.random() * 60) {
+                    this.spawnObstacle();
+                    this.obstacleTimer = 0;
+                }
+
+                // Update clouds
+                this.spawnCloud();
+
+                // Update all obstacles
+                for (let i = this.obstacles.length - 1; i >= 0; i--) {
+                    const obstacle = this.obstacles[i];
+                    obstacle.update(this.gameSpeed);
+
+                    // Check collision
+                    const dinoHitbox = this.tRex.getHitbox();
+                    const obstacleHitbox = obstacle.getHitbox();
+
+                    if (this.checkCollision(dinoHitbox, obstacleHitbox)) {
+                        this.gameOver();
+                        return;
+                    }
+
+                    // Remove off-screen obstacles
+                    if (obstacle.isOffScreen()) {
+                        this.obstacles.splice(i, 1);
+                    }
+                }
+
+                // Update clouds
+                for (let i = this.clouds.length - 1; i >= 0; i--) {
+                    this.clouds[i].update();
+                    if (this.clouds[i].isOffScreen()) {
+                        this.clouds.splice(i, 1);
+                    }
+                }
+            }
+
+            render() {
+                // Clear canvas
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // Get color based on mode
+                const color = this.isNightMode ? '#ACACAC' : '#535353';
+
+                // Draw clouds
+                for (const cloud of this.clouds) {
+                    cloud.draw(color);
+                }
+
+                // Draw ground line
+                this.ctx.fillStyle = color;
+                this.ctx.fillRect(0, CONSTANTS.GROUND_Y + 44, this.canvas.width, 2);
+
+                // Draw obstacles
+                for (const obstacle of this.obstacles) {
+                    obstacle.draw(color);
+                }
+
+                // Draw dino
+                this.tRex.draw(color);
+            }
+
+            gameLoop() {
+                if (!this.isPlaying) return;
+
+                this.update();
+                this.render();
+
+                if (this.isPlaying) {
+                    requestAnimationFrame(() => this.gameLoop());
+                }
+            }
+
+            updateHighScoreDisplay() {
+                this.highScoreElement.textContent = `HI ${String(this.highScore).padStart(5, '0')}`;
+            }
+        }
+
+        // ============================================
+        // INITIALIZE GAME
+        // ============================================
+        window.onload = () => {
+            new Runner();
+        };
+    </script>
+</body>
+</html>
